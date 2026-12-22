@@ -1,0 +1,115 @@
+---
+- name: Install Prometheus and node_exporter for ShopCalc 159
+  hosts: localhost
+  connection: local
+  become: true
+  vars:
+    scrape_interval: "10s"
+    app_port: 8159
+    high_cpu_threshold: 75
+    node_exporter_version: "1.8.2"
+    prometheus_version: "2.53.2"
+    scrape_targets:
+      - job_name: node
+        target: "localhost:9100"
+      - job_name: shopcalc
+        target: "localhost:8159"
+        metrics_path: /metrics
+  tasks:
+    - name: Install tar
+      ansible.builtin.dnf:
+        name: tar
+        state: present
+    - name: Create monitoring users
+      ansible.builtin.user:
+        name: "{{ item }}"
+        system: true
+        shell: /sbin/nologin
+        create_home: false
+      loop: [node_exporter, prometheus]
+    - name: Download node_exporter
+      ansible.builtin.unarchive:
+        src: "https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_version }}/node_exporter-{{ node_exporter_version }}.linux-amd64.tar.gz"
+        dest: /opt
+        remote_src: true
+        creates: "/opt/node_exporter-{{ node_exporter_version }}.linux-amd64/node_exporter"
+    - name: Download Prometheus
+      ansible.builtin.unarchive:
+        src: "https://github.com/prometheus/prometheus/releases/download/v{{ prometheus_version }}/prometheus-{{ prometheus_version }}.linux-amd64.tar.gz"
+        dest: /opt
+        remote_src: true
+        creates: "/opt/prometheus-{{ prometheus_version }}.linux-amd64/prometheus"
+    - name: Create Prometheus directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: prometheus
+        group: prometheus
+        mode: "0755"
+      loop: [/etc/prometheus, /var/lib/prometheus]
+    - name: Install alert rules with validation
+      ansible.builtin.copy:
+        src: alerts.yml
+        dest: /etc/prometheus/alerts.yml
+        owner: prometheus
+        group: prometheus
+        mode: "0644"
+        validate: "/opt/prometheus-{{ prometheus_version }}.linux-amd64/promtool check rules %s"
+      notify: Restart Prometheus
+    - name: Render Prometheus configuration with validation
+      ansible.builtin.template:
+        src: prometheus.yml.j2
+        dest: /etc/prometheus/prometheus.yml
+        owner: prometheus
+        group: prometheus
+        mode: "0644"
+        validate: "/opt/prometheus-{{ prometheus_version }}.linux-amd64/promtool check config %s"
+      notify: Restart Prometheus
+    - name: Install systemd units
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ item.name }}.service"
+        mode: "0644"
+        content: "{{ item.content }}"
+      loop:
+        - name: node_exporter
+          content: |
+            [Unit]
+            Description=Prometheus node exporter
+            After=network-online.target
+            [Service]
+            User=node_exporter
+            ExecStart=/opt/node_exporter-{{ node_exporter_version }}.linux-amd64/node_exporter
+            Restart=always
+            [Install]
+            WantedBy=multi-user.target
+        - name: prometheus
+          content: |
+            [Unit]
+            Description=Prometheus monitoring server
+            After=network-online.target
+            [Service]
+            User=prometheus
+            ExecStart=/opt/prometheus-{{ prometheus_version }}.linux-amd64/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/var/lib/prometheus --storage.tsdb.retention.time=1d
+            Restart=always
+            [Install]
+            WantedBy=multi-user.target
+      notify: Restart monitoring services
+    - name: Start monitoring services
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: started
+        enabled: true
+        daemon_reload: true
+      loop: [node_exporter, prometheus]
+  handlers:
+    - name: Restart Prometheus
+      ansible.builtin.systemd:
+        name: prometheus
+        state: restarted
+        daemon_reload: true
+    - name: Restart monitoring services
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: restarted
+        daemon_reload: true
+      loop: [node_exporter, prometheus]
