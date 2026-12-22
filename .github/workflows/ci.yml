@@ -53,4 +53,4 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           push: ${{ github.event_name == 'push' }}
-          tags: ghcr.io/${{ github.repository_owner }}/shopcalc-159:latest
+          tags: ghcr.io/saimrana14/shopcalc-159:latest
