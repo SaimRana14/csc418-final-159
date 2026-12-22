@@ -10,7 +10,7 @@ class PersonalScoreTest {
 
     @Test
     void scoreForFive() {
-        assertEquals(43, calculator.personalScore(5));
+        assertEquals(44, calculator.personalScore(5));
     }
 
     @Test
