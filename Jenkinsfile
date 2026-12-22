@@ -55,14 +55,14 @@ pipeline {
         }
         stage('Smoke Test') {
             steps {
-                sh """
+                sh '''
                     for i in $(seq 1 20); do
-                      if curl -fs "http://localhost:${APP_PORT}/health" >/dev/null; then break; fi
+                      if curl -fs "http://localhost:$APP_PORT/health" >/dev/null; then break; fi
                       sleep 2
                     done
-                    test "$(curl -fs "http://localhost:${APP_PORT}/score?x=5")" = "43"
-                    test "$(curl -fs "http://localhost:${APP_PORT}/score?x=7")" = "59"
-                """
+                    test "$(curl -fs "http://localhost:$APP_PORT/score?x=5")" = "43"
+                    test "$(curl -fs "http://localhost:$APP_PORT/score?x=7")" = "59"
+                '''
             }
         }
     }
